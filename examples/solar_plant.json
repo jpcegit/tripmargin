@@ -1,0 +1,16 @@
+{
+  "name": "Example solar plant",
+  "type": "other",
+  "note": "Made-up settings, to show what the report looks like.",
+  "voltage_offsets": {"inverter": ["-0.02", "0.04"]},
+  "stages": [
+    {"name": "Plant relay 27-1", "quantity": "voltage", "side": "under", "pickup": 0.88, "delay_s": 3.0, "window_s": 0.0167},
+    {"name": "Plant relay 27-2", "quantity": "voltage", "side": "under", "pickup": 0.45, "delay_s": 1.5, "window_s": 0.0167},
+    {"name": "Plant relay 59-1", "quantity": "voltage", "side": "over", "pickup": 1.2, "delay_s": 0.5, "window_s": 0.0167},
+    {"name": "Inverter fast overvoltage", "quantity": "voltage", "side": "over", "pickup": 1.3, "delay_s": 0.0002, "window_s": 0, "location": "inverter"},
+    {"name": "Inverter slow overvoltage", "quantity": "voltage", "side": "over", "pickup": 1.3, "delay_s": 1.5, "window_s": 0.0167, "location": "inverter"},
+    {"name": "Plant relay 81U", "quantity": "frequency", "side": "under", "pickup": 57.5, "delay_s": 5, "window_s": 0.1},
+    {"name": "Plant relay 81O", "quantity": "frequency", "side": "over", "pickup": 62.0, "delay_s": 5, "window_s": 0.1},
+    {"name": "Inverter phase jump", "quantity": "phase_jump", "pickup": 15}
+  ]
+}

@@ -1,0 +1,216 @@
+{
+  "about": "Settings from three more NERC reports, read only after the checking code (rule.py, check.py and model.py) was finished and its hashes recorded. The code was not changed afterwards to improve this result. 'acted' means the same as in published_settings.json.",
+  "sources": {
+    "BC16": {
+      "title": "1,200 MW Fault Induced Solar Photovoltaic Resource Interruption Disturbance Report (Blue Cut fire, August 2016)",
+      "url": "https://www.nerc.com/pa/rrm/ea/Documents/1200_MW_Fault_Induced_Solar_Photovoltaic_Resource_Interruption_Final.pdf"
+    },
+    "SF20": {
+      "title": "San Fernando Disturbance, July 2020",
+      "url": "https://www.nerc.com/globalassets/our-work/reports/event-reports/san_fernando_disturbance_report.pdf"
+    },
+    "PH22": {
+      "title": "Panhandle Wind Disturbance, March 2022",
+      "url": "https://www.nerc.com/pa/rrm/ea/Documents/Panhandle_Wind_Disturbance_Report.pdf"
+    }
+  },
+  "settings": [
+    {
+      "id": "BC16-UF",
+      "source": "BC16",
+      "page": "4",
+      "acted": true,
+      "quote": "The inverters were configured to trip in 10 milliseconds for frequencies less than or equal to 57 Hz.",
+      "stage": {
+        "quantity": "frequency",
+        "side": "under",
+        "pickup": 57,
+        "delay_s": 0.01
+      }
+    },
+    {
+      "id": "BC16-OF",
+      "source": "BC16",
+      "page": "8",
+      "acted": null,
+      "quote": "acted instantaneously to trip for frequency below 57 Hz (or above 63 Hz)",
+      "stage": {
+        "quantity": "frequency",
+        "side": "over",
+        "pickup": 63,
+        "delay_s": 0
+      }
+    },
+    {
+      "id": "BC16-MC-low",
+      "source": "BC16",
+      "page": "9",
+      "acted": true,
+      "quote": "for voltages less than 0.9 per unit or greater than 1.1 per unit",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "under",
+        "pickup": 0.9,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "BC16-MC-high",
+      "source": "BC16",
+      "page": "9",
+      "acted": null,
+      "quote": "for voltages less than 0.9 per unit or greater than 1.1 per unit",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "over",
+        "pickup": 1.1,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "SF20-AB-MC",
+      "source": "SF20",
+      "page": "15",
+      "acted": true,
+      "quote": "Inverters of one make entered momentary cessation (0.875 pu threshold)",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "under",
+        "pickup": 0.875,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "SF20-F-MC",
+      "source": "SF20",
+      "page": "18",
+      "acted": true,
+      "quote": "These inverters are set to enter momentary cessation at 0.875 pu voltage",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "under",
+        "pickup": 0.875,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "SF20-H-MC",
+      "source": "SF20",
+      "page": "19",
+      "acted": true,
+      "quote": "its inverters are set to enter momentary cessation at 0.9 pu voltage",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "under",
+        "pickup": 0.9,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "SF20-K-MC",
+      "source": "SF20",
+      "page": "15",
+      "acted": true,
+      "quote": "other inverters entered momentary cessation (0.9 pu threshold with 10%/sec recovery ramp rate)",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "under",
+        "pickup": 0.9,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "SF20-P-MC",
+      "source": "SF20",
+      "page": "22",
+      "acted": true,
+      "quote": "Momentary cessation settings include a low voltage threshold of 0.86 pu",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "under",
+        "pickup": 0.86,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "SF20-Q-MC",
+      "source": "SF20",
+      "page": "23",
+      "acted": true,
+      "quote": "set to a 0.9 pu low voltage threshold",
+      "assumed": "blocks as soon as the voltage passes the threshold, which is what momentary cessation means",
+      "stage": {
+        "quantity": "voltage",
+        "side": "under",
+        "pickup": 0.9,
+        "delay_s": 0,
+        "action": "block",
+        "location": "inverter"
+      }
+    },
+    {
+      "id": "PH22-F-OV",
+      "source": "PH22",
+      "page": "28",
+      "type": "wind",
+      "acted": true,
+      "quote": "The turbines have a 1.2 pu instantaneous ac overvoltage trip setting that was deemed to be an equipment limit",
+      "stage": {
+        "quantity": "voltage",
+        "side": "over",
+        "pickup": 1.2,
+        "delay_s": 0,
+        "location": "turbine"
+      }
+    },
+    {
+      "id": "BC16-UF-after",
+      "source": "BC16",
+      "page": "8",
+      "acted": false,
+      "quote": "a five-second delay for underfrequency tripping",
+      "assumed": "the threshold stays at 57 Hz; the report doesn't say",
+      "stage": {
+        "quantity": "frequency",
+        "side": "under",
+        "pickup": 57,
+        "delay_s": 5
+      }
+    },
+    {
+      "id": "BC16-OF-after",
+      "source": "BC16",
+      "page": "8",
+      "acted": false,
+      "quote": "a two-second delay for over-frequency tripping",
+      "assumed": "the threshold stays at 63 Hz; the report doesn't say",
+      "stage": {
+        "quantity": "frequency",
+        "side": "over",
+        "pickup": 63,
+        "delay_s": 2
+      }
+    }
+  ]
+}
