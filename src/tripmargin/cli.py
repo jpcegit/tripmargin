@@ -52,9 +52,15 @@ def main(argv: list[str] | None = None) -> int:
         print(zone_text(args.type), end="")
         return 0
     try:
+        offsets = {}
+        for text in args.voltage_offset:
+            place, pair = _offset(text)
+            if place in offsets:
+                raise SettingsError(f"more than one --voltage-offset for {place!r}")
+            offsets[place] = pair
         plant = read(args.file, plant_type=args.type, format=args.format,
                      high_side_buses=tuple(args.high_side_bus),
-                     voltage_offsets=dict(_offset(x) for x in args.voltage_offset))
+                     voltage_offsets=offsets)
         outcome = check(plant)
     except SettingsError as error:
         print(f"tripmargin: {error}", file=sys.stderr)

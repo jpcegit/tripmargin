@@ -60,16 +60,27 @@ def guess_format(path: Path, text: str) -> str:
 def _need_type(plant_type: str | None) -> str:
     if not plant_type:
         raise SettingsError("say what kind of plant this is with --type wind or --type other; the two have different tables")
+    if not isinstance(plant_type, str):
+        raise SettingsError("plant type should be 'wind' or 'other'")
     return plant_type
 
 
 # --- this tool's own JSON and CSV ------------------------------------------------
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields: dict[str, object] = {}
+    for key, value in pairs:
+        if key in fields:
+            raise SettingsError(f"the field {key!r} appears twice in the same object")
+        fields[key] = value
+    return fields
+
+
 def from_json(text: str, name: str = "plant", plant_type: str | None = None) -> Plant:
     try:
         # Numbers stay as the text in the file, so 0.9 is exactly 0.9.
-        data = json.loads(text, parse_float=str, parse_int=str, parse_constant=str)
+        data = json.loads(text, parse_float=str, parse_int=str, parse_constant=str, object_pairs_hook=_unique_fields)
     except json.JSONDecodeError as error:
         raise SettingsError(f"this isn't valid JSON: {error}") from None
     if not isinstance(data, dict):
@@ -78,7 +89,7 @@ def from_json(text: str, name: str = "plant", plant_type: str | None = None) -> 
     stages = data.get("stages")
     if not isinstance(stages, list):
         raise SettingsError("the plant needs a list called stages")
-    offsets = data.get("voltage_offsets") or {}
+    offsets = data.get("voltage_offsets", {})
     if not isinstance(offsets, dict):
         raise SettingsError("voltage_offsets should map a location to [lowest, highest]")
     return Plant(
@@ -99,6 +110,12 @@ def from_csv(text: str, name: str = "plant", plant_type: str | None = None) -> P
     rows = csv.DictReader(io.StringIO(text))
     if not rows.fieldnames or "quantity" not in [f.strip() for f in rows.fieldnames if f]:
         raise SettingsError("the first line should name the columns: name,quantity,side,pickup,delay_s,…")
+    seen: set[str] = set()
+    for field in rows.fieldnames:
+        key = field.strip()
+        if not key or key in seen:
+            raise SettingsError(f"the first line has a blank or repeated column name: {key!r}")
+        seen.add(key)
     stages = []
     for i, row in enumerate(rows, 1):
         if None in row:
@@ -202,10 +219,13 @@ def from_dyr(text: str, name: str = "plant", plant_type: str | None = None,
 def _dyr_records(text: str):
     """Fields of each record. Records end at '/', and what follows it on the line is a comment."""
     pending = ""
-    for line in text.splitlines():
+    start = 0
+    for line_no, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("//"):
             continue
         body, slash, _ = _split_outside_quotes(line)
+        if not start and body.strip():
+            start = line_no
         pending += " " + body
         if slash:
             if pending.strip():
@@ -218,6 +238,9 @@ def _dyr_records(text: str):
                 except ValueError as error:
                     raise SettingsError(f"can't read the record {pending.strip()[:60]!r}: {error}") from None
             pending = ""
+            start = 0
+    if start:
+        raise SettingsError(f"the record starting on line {start} is missing its closing '/'")
 
 
 def _split_outside_quotes(line: str) -> tuple[str, str, str]:
@@ -232,17 +255,27 @@ def _split_outside_quotes(line: str) -> tuple[str, str, str]:
 
 # --- EPRI's common file format for IEEE 1547 inverter settings ---------------------
 
-_EPRI_LABEL = re.compile(r"\b([OU])([VF])(\d)_TRIP_([VFT])(?:-(?:AS|SS))?\b")
+_EPRI_LABEL = re.compile(r"\b([OU])([VF])(\d)_TRIP_([VFT])(?:-(AS|SS))?\b")
 
 
 def from_epri(text: str, name: str = "inverter", plant_type: str | None = None) -> Plant:
     found: dict[tuple[str, str, str], dict[str, str]] = {}
     for row in csv.reader(io.StringIO(text)):
-        for i, cell in enumerate(row[:-1]):
+        for i, cell in enumerate(row):
             match = _EPRI_LABEL.fullmatch(cell.strip())
             if match:
-                side, kind, stage, part = match.groups()
-                found.setdefault((side, kind, stage), {})["time" if part == "T" else "pickup"] = row[i + 1]
+                side, kind, stage, part, suffix = match.groups()
+                if part not in (kind, "T"):
+                    raise SettingsError(f"{cell.strip()} has the wrong pickup unit")
+                key = "time" if part == "T" else "pickup"
+                values = found.setdefault((side, kind, stage), {"suffix": suffix or ""})
+                if values["suffix"] != (suffix or ""):
+                    raise SettingsError(f"{side}{kind}{stage} mixes settings with different suffixes")
+                if key in values:
+                    raise SettingsError(f"{side}{kind}{stage} has more than one {key}")
+                if i + 1 == len(row) or _EPRI_LABEL.fullmatch(row[i + 1].strip()):
+                    raise SettingsError(f"{cell.strip()} has no value")
+                values[key] = row[i + 1]
     if not found:
         raise SettingsError("found no trip settings such as UV1_TRIP_V in this file")
     stages = []

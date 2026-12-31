@@ -65,6 +65,11 @@ difference (`"voltage_offsets": {"inverter": [-0.02, 0.04]}`, terminal minus hig
 side), the check moves the pickup to the high side using both ends and keeps the
 stricter answer. If it is inside at one end and not at the other, it is *not settled*.
 
+The JSON field `pickup` keeps the original setting. For a curve, `comparison_pickup`
+is the value used on that curve and in the chart. Where an offset is available,
+the report gives the calculated boundary at the measuring point by adding the
+same offset back to the high-side limit. The boundary is not an approved setting.
+
 Without the difference, the two voltages are taken as equal. A stage that is inside
 on that basis is reported as inside, with the difference it would take to change
 that. Every other stage is *not settled*, with the difference that would tip it.
@@ -96,6 +101,10 @@ frequency that gives each ratio. The tests rebuild them by trying every mix.
 | `deviation_count` | fewer than five deviations, or counted over more than 10 s | *clear*, or *not settled* if the counting time isn't given |
 
 ## Formats
+
+Use distinct JSON keys and CSV columns. End each dynamics record with a slash.
+For EPRI inputs, give one pickup and time per stage with matching suffixes.
+If a file has multiple settings sets, export each set separately.
 
 - **`.dyr`**: `VTGTPAT` and `FRQTPAT` have a low pickup, a high pickup, a relay time
   and a breaker time. Only the relay time is used as the delay. The breaker time is
