@@ -111,6 +111,7 @@ def as_dict(outcome: PlantResult) -> dict:
                 "side": r.stage.side,
                 "action": r.stage.action,
                 "pickup": value(r.stage.pickup),
+                "comparison_pickup": value(r.comparison_pickup),
                 "delay_s": value(r.stage.delay),
                 "window_s": value(r.stage.window),
                 "location": r.stage.location,
@@ -234,17 +235,21 @@ def _chart(outcome, quantity, title, unit, low, high, ticks) -> str:
     parts.append(f'<text class="in" x="{x(20):.1f}" y="{y(sum((float(b.low) + float(b.high)) / 2 for b in curve.bands if b.continuous and b.low > 0) / sum(1 for b in curve.bands if b.continuous)) + 4:.1f}">Must stay on</text>')
     placed: list[tuple[float, float]] = []
     for i, r in marks:
-        px, py = x(float(r.stage.delay)), y(float(r.stage.pickup))
+        level = r.stage.pickup if r.comparison_pickup is None else r.comparison_pickup
+        px, py = x(float(r.stage.delay)), y(float(level))
         px = max(px, _LEFT + 12)
         while any(abs(px - a) < 21 and abs(py - b) < 21 for a, b in placed):
             px += 21  # side by side when two settings share a spot
         placed.append((px, py))
         dark = " dark" if r.status in (ON_LINE, UNSETTLED, CLEAR) else ""
-        tip = escape(f"{i}. {r.stage.name}: {r.stage.setting}. {LABELS[r.status].capitalize()}")
+        moved = f" High-side comparison at {plain(level)} pu." if level != r.stage.pickup else ""
+        tip = escape(f"{i}. {r.stage.name}: {r.stage.setting}.{moved} {LABELS[r.status].capitalize()}")
         parts.append(f'<g><title>{tip}</title><circle class="mark {r.status}" cx="{px:.1f}" cy="{py:.1f}" r="10"/>'
                      f'<text class="num{dark}" x="{px:.1f}" y="{py + 4:.1f}" text-anchor="middle">{i}</text></g>')
     seen = [s for s in LABELS if any(r.status == s for _, r in marks)]
     key = " · ".join(f"{SYMBOLS[s]} {LABELS[s].lower()}: {', '.join(str(i) for i, r in marks if r.status == s)}" for s in seen)
+    if any(r.comparison_pickup is not None and r.comparison_pickup != r.stage.pickup for _, r in marks):
+        key += ". Adjusted points show the high-side voltage used for comparison."
     return (
         f"<figure><figcaption>{title}</figcaption><p class=\"soft\" style=\"margin:0 0 .5rem\">"
         f"Numbers match the list below. {escape(key)}</p>"

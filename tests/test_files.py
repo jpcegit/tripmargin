@@ -138,3 +138,46 @@ def test_command_line(tmp_path, capsys):
     assert page.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
     assert main(["zone", "--type", "wind"]) == 0
     assert "stay on for 2.5 s" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("ext", "text", "message"), [
+    ("dyr", "1 'FRQTPAT' 2 1 '1' 55 65 1 0.08 /\n2 'FRQTPAT' 2 1 '1' 59 61 1 0.08", "line 2"),
+    ("csv", "name,quantity,side,pickup, pickup ,delay_s\nA,frequency,under,59,55,1\n", "pickup"),
+    ("csv", "name,quantity,side,pickup,pickup,delay_s\nA,frequency,under,59,55,1\n", "pickup"),
+    ("json", one().replace('"pickup": 1.3', '"pickup": 1.1, "pickup": 1.3'), "pickup"),
+    ("json", one().replace('"type": "other"', '"type": ["other"]'), "type"),
+    ("csv", "UF1_TRIP_F-AS,59\nUF1_TRIP_F-AS,55\nUF1_TRIP_T-AS,1\n", "UF1"),
+    ("csv", "UF1_TRIP_F-AS,55\nUF1_TRIP_T-AS,1\nUF2_TRIP_F-AS\n", "UF2"),
+    ("csv", "UF1_TRIP_F-AS,55\nUF1_TRIP_T-SS,1\n", "UF1"),
+    ("csv", "UF1_TRIP_V-AS,55\nUF1_TRIP_T-AS,1\n", "UF1"),
+])
+def test_ambiguous_or_partial_settings_fail_without_a_report(tmp_path, capsys, ext, text, message):
+    file = tmp_path / f"settings.{ext}"
+    file.write_text(text, encoding="utf-8")
+    report = tmp_path / "report.json"
+    args = ["check", str(file), "--report", "json", "-o", str(report)]
+    if ext != "json":
+        args += ["--type", "other"]
+    assert main(args) == 2
+    assert message in capsys.readouterr().err and not report.exists()
+
+
+def test_window_instructions_use_the_input_field():
+    for stage in (dict(delay_s=0), dict(quantity="frequency", pickup=63, delay_s=0), dict(quantity="deviation_count", pickup=5)):
+        result, = check(from_json(one(**stage))).results
+        assert any("window_s" in instruction for instruction in result.fixes)
+
+
+def test_report_preserves_both_voltage_references():
+    plant = json.loads(one(pickup=1.22, delay_s=0.5, location="inverter"))
+    plant["voltage_offsets"] = {"inverter": [0, 0.03]}
+    result = check(from_json(json.dumps(plant)))
+    row, = json.loads(as_json(result))["stages"]
+    assert (row["pickup"], row["comparison_pickup"], row["status"]) == (1.22, 1.19, "unsettled")
+    assert "High-side comparison at 1.19 pu" in as_html(result)
+    assert "1.23 pu" in as_text(result)
+
+
+def test_repeated_command_line_offset_is_rejected(capsys):
+    assert main(["check", str(EXAMPLE), "--voltage-offset", "inverter=0,0.1", "--voltage-offset", "inverter=0,0"]) == 2
+    assert "more than one" in capsys.readouterr().err

@@ -69,7 +69,8 @@ class Curve:
         raise ValueError(f"side must be 'under' or 'over', not {side!r}")
 
     def longest_required(self, pickup: Decimal, side: str) -> Decimal:
-        return max(b.seconds for b in self.tripped_bands(pickup, side))
+        # An offset can move an under-pickup to or below zero, outside every band.
+        return max((b.seconds for b in self.tripped_bands(pickup, side)), default=MAY_TRIP)
 
     def limit_for_delay(self, delay: Decimal, side: str) -> Decimal:
         """The pickup nearest to normal that this delay allows."""

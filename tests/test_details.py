@@ -140,3 +140,35 @@ def test_unknown_plant_type():
 def test_strict_reading_note_adds_up_the_bands():
     r = judge(stage(pickup="0.9", delay="7", side="under"))
     assert any("10.84 s" in n for n in r.notes)  # 6 + 3 + 1.2 + 0.32 + 0.32
+
+
+@pytest.mark.parametrize(("side", "pickup", "delay", "offsets", "edge"), [
+    ("over", "1.22", "0.5", ("0.03", "0.04"), "1.24"),
+    ("under", "0.71", "4", ("-0.02", "0"), "0.68"),
+])
+def test_pickup_boundary_is_given_at_the_measurement_point(side, pickup, delay, offsets, edge):
+    s = stage(pickup=pickup, delay=delay, side=side, location="inverter")
+    result = judge(s, inverter=offsets)
+    assert result.status == INSIDE
+    assert any(f"{edge} pu" in fix and "inverter" in fix for fix in result.fixes)
+    moved = stage(pickup=edge, delay=delay, side=side, location="inverter")
+    assert judge(moved, inverter=offsets).status == ON_LINE
+
+
+def test_offset_does_not_create_a_fictitious_positive_pickup():
+    s = stage(pickup="0.02", delay="0.1", side="under", location="inverter")
+    result = judge(s, inverter=("0.03", "0.04"))
+    assert result.comparison_pickup == D("-0.01") and result.witness is None
+    assert result.status == CLEAR and result.required == 0
+
+
+def test_a_valid_local_pickup_can_map_above_the_input_range():
+    s = stage(pickup="2.99", location="inverter")
+    result = judge(s, inverter=("-0.04", "-0.03"))
+    assert result.comparison_pickup == D("3.02") and result.status == CLEAR
+
+
+def test_missing_offset_does_not_give_a_local_pickup_target():
+    result = judge(stage(pickup="1.15", location="inverter"))
+    assert result.status == INSIDE
+    assert not any("move the pickup" in fix.lower() for fix in result.fixes)

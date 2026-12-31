@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from . import rule
@@ -43,6 +43,7 @@ class Result:
     delay_margin: Decimal | None = None   # set delay minus required seconds
     pickup_margin: Decimal | None = None  # distance to the zone; negative is inside
     witness: tuple[Decimal, Decimal] | None = None  # level, seconds of the example
+    comparison_pickup: Decimal | None = None  # in the reference frame of the curve
 
 
 @dataclass
@@ -113,10 +114,9 @@ def _moved_to_high_side(plant: Plant, curve: rule.Curve, stage: Stage) -> Result
     worst, best = (low, high) if stage.side == "under" else (high, low)
 
     def at(offset: Decimal) -> Result:
-        return _curve_result(curve, replace(stage, pickup=max(stage.pickup - offset, Decimal("0.0001"))))
+        return _curve_result(curve, stage, offset=offset)
 
     result = at(worst)
-    result.stage = stage
     moved = f"{plain(stage.pickup - high)} to {plain(stage.pickup - low)}" if low != high else plain(stage.pickup - low)
     result.notes.append(
         f"Set at {stage.location}. With the voltage difference you gave, that is "
@@ -165,7 +165,7 @@ def _voltage_measurement(stage: Stage, result: Result) -> None:
             "It trips in less than one cycle, which is only allowed if the voltage is filtered over "
             "at least one cycle (16.6 ms). The settings don't say how it is measured.",
         ))
-        result.fixes.append("Find out the measuring window and add it as window.")
+        result.fixes.append("Find out the measuring window and add it as window_s.")
         if result.status != INSIDE:
             result.status = UNSETTLED
     elif stage.window < rule.ONE_CYCLE:
@@ -193,7 +193,7 @@ def _frequency_measurement(stage: Stage, result: Result) -> None:
                 "It trips in under three cycles and the settings don't say how frequency is measured. "
                 "Settings may not rest on an instantaneous or single-point measurement.",
             ))
-            result.fixes.append("Find out the measuring window and add it as window.")
+            result.fixes.append("Find out the measuring window and add it as window_s.")
             if result.status != INSIDE:
                 result.status = UNSETTLED
         else:
@@ -213,34 +213,45 @@ def _frequency_measurement(stage: Stage, result: Result) -> None:
 # --- the shared comparison ------------------------------------------------------
 
 
-def _curve_result(curve: rule.Curve, stage: Stage) -> Result:
+def _curve_result(curve: rule.Curve, stage: Stage, *, offset: Decimal | None = None) -> Result:
+    # Keep the original relay setting. Only the comparison and witness use the high side.
+    pickup = stage.pickup if offset is None else stage.pickup - offset
     under = stage.side == "under"
-    required = curve.longest_required(stage.pickup, stage.side)
+    required = curve.longest_required(pickup, stage.side)
     limit = curve.limit_for_delay(stage.delay, stage.side)
-    pickup_margin = (limit - stage.pickup) if under else (stage.pickup - limit)
+    pickup_margin = (limit - pickup) if under else (pickup - limit)
     delay_margin = stage.delay - required
-    result = Result(stage, CLEAR, required=required, delay_margin=delay_margin, pickup_margin=pickup_margin)
+    result = Result(stage, CLEAR, required=required, delay_margin=delay_margin, pickup_margin=pickup_margin,
+                    comparison_pickup=pickup)
     verb = "stop feeding current" if stage.action == "block" else "trip"
 
     if stage.delay < required:
         result.status = INSIDE
-        level, span = _witness(curve, stage)
+        level, span = _witness(curve, pickup, stage.side)
         result.witness = (level, span)
         must = "with no time limit" if required == rule.CONTINUOUS else f"for {seconds(required)}"
         beyond = "just below" if under else "just above"
+        where = " on the high side" if offset is not None else ""
         result.reasons.append(Reason(
             curve.clause,
-            f"At {beyond} {plain(stage.pickup)} {curve.unit} the plant must stay on {must}. "
+            f"At {beyond} {plain(pickup)} {curve.unit}{where} the plant must stay on {must}. "
             f"This stage would {verb} {_after(stage.delay)}.",
         ))
         held = "for good" if span == rule.CONTINUOUS else f"for {seconds(span)}"
         result.example = (
-            f"{stage.quantity.replace('_', ' ').capitalize()} held at {plain(level)} {curve.unit} {held}: "
+            f"{stage.quantity.replace('_', ' ').capitalize()}{where} held at {plain(level)} {curve.unit} {held}: "
             f"the rule says stay on, and this stage would {verb} {_after(stage.delay)}."
         )
         if required != rule.CONTINUOUS:
             result.fixes.append(f"Raise the delay above {seconds(required)}.")
-        if limit > 0:
+        if offset is not None:
+            boundary = limit + offset
+            if limit > 0 and boundary > 0:
+                result.fixes.append(
+                    f"At this delay the calculated boundary at {stage.location} is {plain(boundary)} pu "
+                    f"({plain(limit)} pu on the high side). Check the offset and tolerances before changing settings."
+                )
+        elif limit > 0 and (stage.location == HIGH_SIDE or stage.quantity == "frequency"):
             way = "or lower" if under else "or higher"
             lead = "Or keep the delay and move" if result.fixes else "Move"
             result.fixes.append(f"{lead} the pickup to {plain(limit)} {curve.unit} {way}.")
@@ -248,7 +259,7 @@ def _curve_result(curve: rule.Curve, stage: Stage) -> Result:
 
     on_pickup = pickup_margin <= stage.pickup_tolerance
     on_delay = required > 0 and delay_margin <= stage.delay_tolerance
-    moved = stage.pickup + stage.pickup_tolerance if under else stage.pickup - stage.pickup_tolerance
+    moved = pickup + stage.pickup_tolerance if under else pickup - stage.pickup_tolerance
     both = max(stage.delay - stage.delay_tolerance, Decimal(0)) < curve.longest_required(moved, stage.side)
     if on_pickup or on_delay or both:
         result.status = ON_LINE
@@ -271,7 +282,7 @@ def _curve_result(curve: rule.Curve, stage: Stage) -> Result:
             "Ordinary measuring error could put it inside.",
         ))
     if required > 0:
-        total = sum((b.seconds for b in curve.tripped_bands(stage.pickup, stage.side)), Decimal(0))
+        total = sum((b.seconds for b in curve.tripped_bands(pickup, stage.side)), Decimal(0))
         if stage.delay < total and stage.quantity == "voltage":
             result.notes.append(
                 "If the voltage moves between bands, time is counted band by band (Attachment 1, item 7). "
@@ -284,14 +295,14 @@ def _after(delay: Decimal) -> str:
     return "straight away" if delay == 0 else f"after {seconds(delay)}"
 
 
-def _witness(curve: rule.Curve, stage: Stage) -> tuple[Decimal, Decimal]:
+def _witness(curve: rule.Curve, pickup: Decimal, side: str) -> tuple[Decimal, Decimal]:
     """A level and length the rule says to ride through and this stage would not."""
-    bands = curve.tripped_bands(stage.pickup, stage.side)
+    bands = curve.tripped_bands(pickup, side)
     band = max(bands, key=lambda b: b.seconds)
-    if stage.side == "under":
-        low, high = band.low, min(band.high, stage.pickup)
+    if side == "under":
+        low, high = band.low, min(band.high, pickup)
     else:
-        low, high = max(band.low, stage.pickup), band.high
+        low, high = max(band.low, pickup), band.high
     level = (low + high) / 2
     for places in ("0.01", "0.001", "0.0001", "0.00001"):
         for rounding in (ROUND_FLOOR, ROUND_CEILING):
@@ -357,7 +368,7 @@ def _deviations(stage: Stage) -> Result:
     elif stage.window is None:
         result.status = UNSETTLED
         result.reasons.append(Reason(clause, "The settings don't say over how many seconds deviations are counted. The rule counts within 10 s."))
-        result.fixes.append("Add the counting period as window.")
+        result.fixes.append("Add the counting period as window_s.")
     elif stage.window > rule.DEVIATIONS_WINDOW:
         result.status = INSIDE
         result.reasons.append(Reason(clause, f"It counts over {seconds(stage.window)}. The rule excuses a trip only for deviations within 10 s."))
